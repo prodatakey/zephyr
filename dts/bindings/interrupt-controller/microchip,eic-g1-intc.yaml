@@ -154,6 +154,13 @@ properties:
     description: |
       Number of cells in portd-special-pins-2 property
 
+  portf-special-pins-1:
+    type: array
+    default: [0, 0]
+    description: |
+      Each bit in this number denotes a pin number. These pins are derived from datasheet.
+      The eic line mapping to the pin number requires a manipulation with an offset.
+
 portb-special-pins-1-cells:
   - pins_val
   - offset
