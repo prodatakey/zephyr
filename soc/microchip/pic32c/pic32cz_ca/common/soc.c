@@ -17,5 +17,6 @@ void soc_early_init_hook(void)
 {
 	soc_flash_read_init();
 
+	sys_cache_instr_enable();
 	sys_cache_data_enable();
 }
