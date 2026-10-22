@@ -69,6 +69,8 @@ if ETH_CDNS_MACB_CORE
 configdefault NET_BUF_ALIGNMENT
 	default DCACHE_LINE_SIZE if DCACHE
 	default 8 if PTP_CLOCK_CDNS_MACB
+	# 64-bit DMA bus, wider than a pointer on this 32-bit SoC
+	default 8 if ETH_MCHP_CDNS_MACB
 
 config ETH_CDNS_MACB_NB_TX_DESCS
 	int "Number of entries in the transmit descriptor ring"
