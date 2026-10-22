@@ -5,9 +5,9 @@ description: |
   Cadence GEM in the Microchip PIC32CZ CA, the "ETH" peripheral.
 
   The GEM sits behind a Microchip wrapper (CTRLA, CTRLB, SYNCB) which
-  resets and enables it and selects GMII. The wrapper occupies the start
-  of the block and the GEM follows at offset 0x1000, so the first register
-  range is the GEM and the second the wrapper.
+  resets and enables it and selects GMII or RMII. The wrapper occupies
+  the start of the block and the GEM follows at offset 0x1000, so the
+  first register range is the GEM and the second the wrapper.
 
   The GEM has six DMA queues, each raising its own interrupt. The driver
   moves all traffic through queue 0; the other queues are tied off and
@@ -37,15 +37,17 @@ properties:
     required: true
     description: |
       "mclk-ahb" and "mclk-apb", the bus clocks; "gclk-tx", the 125 MHz
-      generic clock that becomes GTXCK in GMII mode; and "gclk-tsu", the
-      timestamp unit clock. The wrapper's software reset does not complete
-      without gclk-tsu running, so it is required even with no PTP in use.
+      generic clock that becomes GTXCK in GMII mode, left off in RMII mode;
+      and "gclk-tsu", the timestamp unit clock. The wrapper's software
+      reset does not complete without gclk-tsu running, so it is required
+      even with no PTP in use.
 
   phy-connection-type:
     required: true
     description: |
-      "gmii", the only interface supported. It also carries 10 and
-      100 Mbit/s links.
+      "gmii" or "rmii". GMII also carries 10 and 100 Mbit/s links. RMII
+      is 10/100 only and takes its 50 MHz reference clock on GREFCK, from
+      the PHY or an external oscillator.
 
   pinctrl-0:
     required: true

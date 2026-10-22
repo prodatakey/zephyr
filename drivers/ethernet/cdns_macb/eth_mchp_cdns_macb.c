@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Cadence GEM glue for the Microchip PIC32CZ CA "ETH" peripheral: the GEM
- * behind a Microchip wrapper that resets and enables it and selects GMII.
+ * behind a Microchip wrapper that resets and enables it and selects GMII or
+ * RMII.
  */
 
 #define DT_DRV_COMPAT microchip_pic32cz_ca_gem
@@ -70,6 +71,7 @@ static int mchp_gem_clock_on(const struct eth_mchp_cdns_macb_config *cfg,
 /* Reset and enable the wrapper, then select the PHY interface */
 static int mchp_gem_wrapper_init(const struct device *dev)
 {
+	const struct eth_mchp_cdns_macb_config *cfg = dev->config;
 	mm_reg_t base = DEVICE_MMIO_NAMED_GET(dev, wrapper);
 
 	sys_write32(ETH_CTRLA_SWRST_Msk, base + ETH_CTRLA_REG_OFST);
@@ -78,10 +80,19 @@ static int mchp_gem_wrapper_init(const struct device *dev)
 		return -ETIMEDOUT;
 	}
 
-	/* CTRLB is enable-protected, so it is written before CTRLA.ENABLE */
-	sys_write32(sys_read32(base + ETH_CTRLB_REG_OFST) | ETH_CTRLB_GMIIEN_Msk |
-			    ETH_CTRLB_GBITCLKREQ_Msk,
-		    base + ETH_CTRLB_REG_OFST);
+	/*
+	 * CTRLB is enable-protected, so it is written before CTRLA.ENABLE.
+	 * GMIIEN clear selects RMII, with no gigabit clock to request.
+	 */
+	if (cfg->macb.phy_iface == CDNS_MACB_PHY_IFACE_GMII) {
+		sys_write32(sys_read32(base + ETH_CTRLB_REG_OFST) | ETH_CTRLB_GMIIEN_Msk |
+				    ETH_CTRLB_GBITCLKREQ_Msk,
+			    base + ETH_CTRLB_REG_OFST);
+	} else {
+		sys_write32(sys_read32(base + ETH_CTRLB_REG_OFST) &
+				    ~(ETH_CTRLB_GMIIEN_Msk | ETH_CTRLB_GBITCLKREQ_Msk),
+			    base + ETH_CTRLB_REG_OFST);
+	}
 
 	sys_write32(ETH_CTRLA_ENABLE_Msk, base + ETH_CTRLA_REG_OFST);
 	if (!WAIT_FOR((sys_read32(base + ETH_SYNCB_REG_OFST) & ETH_SYNCB_ENABLE_Msk) == 0U,
@@ -109,7 +120,8 @@ static int eth_mchp_cdns_macb_init(const struct device *dev)
 	if (ret == 0) {
 		ret = mchp_gem_clock_on(cfg, cfg->mclk_apb);
 	}
-	if (ret == 0) {
+	/* In RMII the transmit clock is the PHY's 50 MHz REFCK */
+	if ((ret == 0) && (cfg->macb.phy_iface == CDNS_MACB_PHY_IFACE_GMII)) {
 		ret = mchp_gem_clock_on(cfg, cfg->gclk_tx);
 	}
 	if (ret == 0) {
@@ -147,18 +159,26 @@ int cdns_macb_platform_init(const struct device *dev)
 }
 
 /*
- * USRIO bit 0 set selects MII, which GMII falls back to at 10 and 100 Mbit/s.
- * The TX clock is the PHY's TXCK at those speeds and gclk-tx at 1000 Mbit/s,
- * neither divided by the glue, so it has nothing to retune on a speed change.
+ * GMII: USRIO bit 0 set selects MII, which GMII falls back to at 10 and
+ * 100 Mbit/s. The TX clock is the PHY's TXCK at those speeds and gclk-tx at
+ * 1000 Mbit/s, neither divided by the glue, so it has nothing to retune on a
+ * speed change.
+ *
+ * RMII: USRIO stays at its reset value of 0, the core writes it only with
+ * CDNS_MACB_CAPS_USRIO_HAS_MII. The link is 10/100 only and both directions
+ * are clocked by REFCK.
  */
-#define ETH_MCHP_GEM_CAPS (CDNS_MACB_CAPS_GIGABIT_MODE_AVAILABLE | CDNS_MACB_CAPS_USRIO_HAS_MII)
+#define ETH_MCHP_GEM_CAPS(n)                                                                       \
+	COND_CODE_1(DT_INST_ENUM_HAS_VALUE(n, phy_connection_type, gmii),                          \
+		    (CDNS_MACB_CAPS_GIGABIT_MODE_AVAILABLE | CDNS_MACB_CAPS_USRIO_HAS_MII), (0))
 
 #define ETH_MCHP_GEM_CLOCK(n, name)                                                                \
 	((clock_control_subsys_t)DT_INST_CLOCKS_CELL_BY_NAME(n, name, subsystem))
 
 #define ETH_MCHP_GEM_DEVICE(n)                                                                     \
-	BUILD_ASSERT(DT_INST_ENUM_HAS_VALUE(n, phy_connection_type, gmii),                         \
-		     "phy-connection-type must be gmii");                                          \
+	BUILD_ASSERT(DT_INST_ENUM_HAS_VALUE(n, phy_connection_type, gmii) ||                       \
+			     DT_INST_ENUM_HAS_VALUE(n, phy_connection_type, rmii),                 \
+		     "phy-connection-type must be gmii or rmii");                                  \
                                                                                                    \
 	static struct cdns_macb_rings eth_mchp_gem##n##_rings __nocache_noinit                     \
 		__aligned(CDNS_MACB_RINGS_ALIGN);                                                  \
@@ -182,7 +202,7 @@ int cdns_macb_platform_init(const struct device *dev)
 			DEVICE_MMIO_ROM_INIT(DT_DRV_INST(n)),                                      \
 			.phy_dev = DEVICE_DT_GET(DT_INST_PHANDLE(n, phy_handle)),                  \
 			.rings = &eth_mchp_gem##n##_rings,                                         \
-			.caps = ETH_MCHP_GEM_CAPS,                                                 \
+			.caps = ETH_MCHP_GEM_CAPS(n),                                              \
 			.dma_burst_length = 4,                                                     \
 			.phy_iface = CDNS_MACB_DT_INST_PHY_IFACE(n),                               \
 			.mac_cfg = NET_ETH_MAC_DT_INST_CONFIG_INIT(n),                             \
