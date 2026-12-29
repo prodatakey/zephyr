@@ -33,6 +33,9 @@ LOG_MODULE_REGISTER(clock_mchp_pic32cz_ca, CONFIG_CLOCK_CONTROL_LOG_LEVEL);
 #define BIT_MASK_MAX               31
 #define CLOCK_INIT_ITERATION_COUNT 3
 
+/* XOSC internal gain resistor enable. The HAL only defines the whole USRCFG field. */
+#define XOSCCTRLB_GRES BIT(2)
+
 /* maximum value for div_val, when div_select is clock source frequency divided by 2^(N+1) */
 #define GCLKGEN_POWER_DIV_MAX 29
 
@@ -1356,6 +1359,11 @@ void clock_xosc_init(const struct device *dev, struct clock_xosc_init *xosc_init
 	struct clock_mchp_data *data = dev->data;
 
 	uint32_t val32;
+
+	/* Off at reset, and a crystal may not start without it */
+	if (xosc_init->xtal_en != 0) {
+		oscctrl_regs->OSCCTRL_XOSCCTRLB |= XOSCCTRLB_GRES;
+	}
 
 	/* XOSCCTRLA */
 	val32 = oscctrl_regs->OSCCTRL_XOSCCTRLA &
