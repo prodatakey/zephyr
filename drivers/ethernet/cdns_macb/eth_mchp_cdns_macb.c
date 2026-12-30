@@ -120,12 +120,14 @@ static int eth_mchp_cdns_macb_init(const struct device *dev)
 	if (ret == 0) {
 		ret = mchp_gem_clock_on(cfg, cfg->mclk_apb);
 	}
-	/* In RMII the transmit clock is the PHY's 50 MHz REFCK */
-	if ((ret == 0) && (cfg->macb.phy_iface == CDNS_MACB_PHY_IFACE_GMII)) {
+	/*
+	 * Without both of these the wrapper's software reset never completes,
+	 * even in RMII, where the transmit clock is the PHY's 50 MHz REFCK
+	 */
+	if (ret == 0) {
 		ret = mchp_gem_clock_on(cfg, cfg->gclk_tx);
 	}
 	if (ret == 0) {
-		/* Without it the wrapper's software reset never completes */
 		ret = mchp_gem_clock_on(cfg, cfg->gclk_tsu);
 	}
 	if (ret != 0) {

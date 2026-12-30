@@ -37,10 +37,10 @@ properties:
     required: true
     description: |
       "mclk-ahb" and "mclk-apb", the bus clocks; "gclk-tx", the 125 MHz
-      generic clock that becomes GTXCK in GMII mode, left off in RMII mode;
-      and "gclk-tsu", the timestamp unit clock. The wrapper's software
-      reset does not complete without gclk-tsu running, so it is required
-      even with no PTP in use.
+      generic clock that becomes GTXCK in GMII mode; and "gclk-tsu", the
+      timestamp unit clock. The wrapper's software reset does not complete
+      without both running, so gclk-tx is required even in RMII mode, and
+      gclk-tsu even with no PTP in use.
 
   phy-connection-type:
     required: true
